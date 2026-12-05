@@ -50,6 +50,7 @@ class TestSendCloud(FrappeTestCase):
 		settings.api_key = "test-key"
 		settings.api_secret = "test-secret"
 		settings.use_party_name_as_company_name = 0
+		settings.use_multicollo = 0
 		settings.save()
 
 	def make_address(self, title):
@@ -95,6 +96,67 @@ class TestSendCloud(FrappeTestCase):
 		self.assertEqual(unpriced_service.quote_error_title, "Price missing")
 		self.assertEqual(unpriced_service.quote_error_description, "No price is available for this route.")
 
+	def test_multicollo_rates_are_fetched_for_all_parcels(self):
+		frappe.db.set_single_value("SendCloud", "use_multicollo", 1)
+		# SendCloud returns one quote per parcel, and only the options that can book all parcels together
+		response = MagicMock()
+		response.json.return_value = {
+			"data": [
+				shipping_option(
+					"dpd:classic",
+					"DPD",
+					"DPD Business",
+					quotes=[
+						{"price": {"total": {"value": "7.73", "currency": "EUR"}}},
+						{"price": {"total": {"value": "10.93", "currency": "EUR"}}},
+					],
+				)
+			]
+		}
+
+		with patch(REQUESTS_POST, return_value=response) as post:
+			services = self.fetch_rates(
+				[
+					{"weight": 2, "count": 1},
+					{"weight": 15, "length": 30, "width": 20, "height": 10, "count": 1},
+				]
+			)
+
+		post.assert_called_once()
+		parcels = post.call_args.kwargs["json"]["parcels"]
+		self.assertEqual([parcel["weight"]["value"] for parcel in parcels], [2, 15])
+		self.assertNotIn("dimensions", parcels[0])
+		self.assertEqual(parcels[1]["dimensions"]["length"], 30)
+
+		self.assertEqual(len(services), 1)
+		self.assertTrue(services[0].multicollo)
+		self.assertEqual(services[0].total_price, 18.66)
+
+	def test_no_multicollo_rates_without_setting(self):
+		response = MagicMock()
+		response.json.return_value = {"data": [PRICED_OPTION]}
+
+		with patch(REQUESTS_POST, return_value=response) as post:
+			services = self.fetch_rates([{"weight": 2, "count": 2}])
+
+		self.assertEqual(len(post.call_args.kwargs["json"]["parcels"]), 1)
+		self.assertFalse(services[0].multicollo)
+		self.assertEqual(services[0].total_price, 11.8)
+
+	def fetch_rates(self, parcels):
+		pickup_address = self.make_address("Test Pickup")
+		delivery_address = self.make_address("Test Delivery")
+		return fetch_shipping_rates(
+			pickup_from_type="Company",
+			delivery_to_type="Customer",
+			pickup_address_name=pickup_address.name,
+			delivery_address_name=delivery_address.name,
+			parcels=json.dumps(parcels),
+			description_of_content="Test",
+			pickup_date="2026-01-01",
+			value_of_goods=10,
+		)
+
 	def test_unpriced_service_cannot_be_booked(self):
 		service_data = json.dumps(
 			{
@@ -135,8 +197,35 @@ class TestSendCloud(FrappeTestCase):
 		company_name = self.announce_and_get_company_name(delivery_company_name=None)
 		self.assertEqual(company_name, "Kunde GmbH-Shipping")
 
+	def test_multicollo_announces_all_parcels_as_one_shipment(self):
+		response = MagicMock()
+		response.json.return_value = {
+			"data": {"parcels": [{"id": 1, "tracking_number": "1Z1"}, {"id": 2, "tracking_number": "1Z2"}]}
+		}
+
+		post, shipment_info = self.announce(multicollo=True, parcel_count=2, response=response)
+
+		post.assert_called_once()
+		parcels = post.call_args.kwargs["json"]["parcels"]
+		self.assertEqual([parcel["order_number"] for parcel in parcels], ["SHIP-0001-1", "SHIP-0001-2"])
+		self.assertEqual(shipment_info["shipment_id"], "1, 2")
+		self.assertEqual(shipment_info["awb_number"], "1Z1, 1Z2")
+
+	def test_parcels_are_announced_separately_without_multicollo(self):
+		post, shipment_info = self.announce(multicollo=False, parcel_count=2)
+
+		self.assertEqual(post.call_count, 2)
+		for call in post.call_args_list:
+			self.assertEqual(len(call.kwargs["json"]["parcels"]), 1)
+		self.assertEqual(shipment_info["shipment_id"], "1, 1")
+
 	def announce_and_get_company_name(self, delivery_company_name):
-		"""Announce a shipment with a mocked SendCloud API and return the company name sent."""
+		post, _shipment_info = self.announce(delivery_company_name=delivery_company_name)
+		payload = post.call_args.kwargs["json"]
+		return payload["to_address"]["company_name"]
+
+	def announce(self, delivery_company_name="Kunde GmbH", multicollo=False, parcel_count=1, response=None):
+		"""Announce a shipment with a mocked SendCloud API and return the mocked post and the result."""
 		delivery_address = frappe._dict(
 			address_title="Kunde GmbH-Shipping",
 			address_line1="Lieferweg 2",
@@ -157,12 +246,14 @@ class TestSendCloud(FrappeTestCase):
 			"service_name": "UPS Standard",
 			"service_id": "ups:standard",
 			"total_price": 9.5,
+			"multicollo": multicollo,
 		}
-		response = MagicMock()
-		response.json.return_value = {"data": {"parcels": [{"id": 1, "tracking_number": "1Z"}]}}
+		if response is None:
+			response = MagicMock()
+			response.json.return_value = {"data": {"parcels": [{"id": 1, "tracking_number": "1Z"}]}}
 
 		with patch(REQUESTS_POST, return_value=response) as post:
-			SendCloudUtils().create_shipment(
+			shipment_info = SendCloudUtils().create_shipment(
 				shipment="SHIP-0001",
 				pickup_address=pickup_address,
 				pickup_contact=contact,
@@ -170,8 +261,7 @@ class TestSendCloud(FrappeTestCase):
 				delivery_company_name=delivery_company_name,
 				delivery_contact=contact,
 				service_info=service_info,
-				shipment_parcel=json.dumps([{"weight": 1, "count": 1}]),
+				shipment_parcel=json.dumps([{"weight": 1, "count": parcel_count}]),
 			)
 
-		payload = post.call_args.kwargs["json"]
-		return payload["to_address"]["company_name"]
+		return post, shipment_info

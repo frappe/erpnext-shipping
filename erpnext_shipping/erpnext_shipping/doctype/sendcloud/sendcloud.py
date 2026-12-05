@@ -37,6 +37,7 @@ class SendCloudUtils:
 		self.api_secret = settings.get_password("api_secret")
 		self.enabled = settings.enabled
 		self.use_party_name_as_company_name = settings.get("use_party_name_as_company_name")
+		self.use_multicollo = settings.use_multicollo
 
 		if not self.enabled:
 			link = get_link_to_form("SendCloud", "SendCloud", _("SendCloud Settings"))
@@ -58,17 +59,20 @@ class SendCloudUtils:
 		to_country = delivery_address.country_code.upper()
 		from_country = pickup_address.country_code.upper()
 
-		parcel_data = {
-			"weight": {"value": flt(max_weight, WEIGHT_DECIMALS), "unit": "kg"},
-		}
-
-		if max_length > 0 and max_width > 0 and max_height > 0:
-			parcel_data["dimensions"] = {
-				"length": max_length,
-				"width": max_width,
-				"height": max_height,
-				"unit": "cm",
-			}
+		# With multicollo, SendCloud only returns the shipping options that can book all parcels as one
+		# shipment, even if other options say `multicollo: true` (e.g. UPS without a direct contract).
+		parcel_count = sum(parcel.get("count", 1) for parcel in parcels)
+		multicollo = self.use_multicollo and parcel_count > 1
+		if multicollo:
+			rate_parcels = [
+				self.get_rate_parcel(parcel) for parcel in parcels for _i in range(parcel.get("count", 1))
+			]
+		else:
+			rate_parcels = [
+				self.get_rate_parcel(
+					{"weight": max_weight, "length": max_length, "width": max_width, "height": max_height}
+				)
+			]
 
 		payload = {
 			"from_address": {
@@ -83,7 +87,7 @@ class SendCloudUtils:
 				"city": delivery_address.city,
 				"address_line_1": delivery_address.address_line1,
 			},
-			"parcels": [parcel_data],
+			"parcels": rate_parcels,
 			"calculate_quotes": True,
 		}
 
@@ -105,7 +109,7 @@ class SendCloudUtils:
 
 			available_services = []
 			for service in response_data["data"]:
-				available_service = self.get_service_dict(service, parcels)
+				available_service = self.get_service_dict(service, parcels, multicollo)
 				available_services.append(available_service)
 
 			return available_services
@@ -113,6 +117,16 @@ class SendCloudUtils:
 			raise
 		except Exception:
 			show_error_alert("fetching SendCloud prices")
+
+	def get_rate_parcel(self, parcel):
+		"""Return the parcel as needed for fetching shipping options."""
+		rate_parcel = {"weight": {"value": flt(parcel.get("weight", 0), WEIGHT_DECIMALS), "unit": "kg"}}
+
+		length, width, height = parcel.get("length", 0), parcel.get("width", 0), parcel.get("height", 0)
+		if length > 0 and width > 0 and height > 0:
+			rate_parcel["dimensions"] = {"length": length, "width": width, "height": height, "unit": "cm"}
+
+		return rate_parcel
 
 	def create_shipment(
 		self,
@@ -175,43 +189,50 @@ class SendCloudUtils:
 			},
 		}
 
+		# Multicollo: all parcels are announced together as one shipment with the carrier.
+		# Otherwise, each parcel is announced as a separate shipment.
+		if len(parcels) > 1 and service_info.get("multicollo"):
+			parcel_groups = [parcels]
+		else:
+			parcel_groups = [[parcel] for parcel in parcels]
+
 		shipments_results = []
 		failed_parcels = []
 
-		for parcel in parcels:
-			payload_single = payload.copy()
-			payload_single["parcels"] = [parcel]
-			order_number = parcel.get("order_number")
+		for parcel_group in parcel_groups:
+			payload_group = payload.copy()
+			payload_group["parcels"] = parcel_group
+			order_numbers = ", ".join(parcel["order_number"] for parcel in parcel_group)
 			try:
 				response = requests.post(
 					SHIPMENTS_ANNOUNCE_URL,
-					json=payload_single,
+					json=payload_group,
 					auth=(self.api_key, self.api_secret),
 				)
 				response_data = response.json()
 				if errors := response_data.get("errors"):
-					failed_parcels.append((order_number, self.format_api_errors(errors)))
+					failed_parcels.append((order_numbers, self.format_api_errors(errors)))
 					continue
 
 				parcels_data = response_data.get("data", {}).get("parcels", [])
 				if not parcels_data:
-					failed_parcels.append((order_number, _("No parcel data returned from SendCloud.")))
+					failed_parcels.append((order_numbers, _("No parcel data returned from SendCloud.")))
 					continue
 
-				parcel_data = parcels_data[0]
-				shipments_results.append(
-					{
-						"shipment_id": str(parcel_data["id"]),
-						"awb_number": parcel_data.get("tracking_number", ""),
-						"tracking_url": parcel_data.get("tracking_url", ""),
-						"carrier": self.get_carrier(service_info["carrier"], post_or_get="post"),
-						"carrier_service": service_info["service_name"],
-						"shipment_amount": service_info["total_price"],
-					}
-				)
+				for parcel_data in parcels_data:
+					shipments_results.append(
+						{
+							"shipment_id": str(parcel_data["id"]),
+							"awb_number": parcel_data.get("tracking_number", ""),
+							"tracking_url": parcel_data.get("tracking_url", ""),
+							"carrier": self.get_carrier(service_info["carrier"], post_or_get="post"),
+							"carrier_service": service_info["service_name"],
+							"shipment_amount": service_info["total_price"],
+						}
+					)
 			except Exception:
-				show_error_alert(f"creating SendCloud Shipment for parcel {order_number}")
-				failed_parcels.append((order_number, _("Unexpected error. See Error Log.")))
+				show_error_alert(f"creating SendCloud Shipment for parcels {order_numbers}")
+				failed_parcels.append((order_numbers, _("Unexpected error. See Error Log.")))
 
 		if len(shipments_results) == len(parcels):
 			return {
@@ -394,20 +415,26 @@ class SendCloudUtils:
 			count += parcel.get("count")
 		return flt(parcel_price) * count
 
-	def get_service_dict(self, service, parcels: list[dict]):
+	def get_service_dict(self, service, parcels: list[dict], multicollo: bool = False):
 		"""Returns a dictionary with service info."""
 		available_service = frappe._dict()
 		available_service.service_provider = "SendCloud"
 		available_service.carrier = service["carrier"]["name"]
 		available_service.service_name = service["name"]
 		available_service.service_id = service["code"]
+		available_service.multicollo = multicollo
 
 		quotes = service.get("quotes", [])
 		if quotes:
 			price_data = quotes[0].get("price", {}).get("total", {})
-			available_service.total_price = self.total_parcel_price(
-				float(price_data.get("value", 0)), parcels
-			)
+			if multicollo:
+				# One quote per parcel
+				available_service.total_price = sum(flt(quote["price"]["total"]["value"]) for quote in quotes)
+			else:
+				# Quote for the largest parcel, so this is an estimate if the parcels differ
+				available_service.total_price = self.total_parcel_price(
+					float(price_data.get("value", 0)), parcels
+				)
 			available_service.currency = price_data.get("currency")
 		else:
 			quote_error = service.get("quote_error") or {}

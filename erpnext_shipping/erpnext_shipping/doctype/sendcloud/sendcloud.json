@@ -8,7 +8,8 @@
   "enabled",
   "api_key",
   "api_secret",
-  "use_party_name_as_company_name"
+  "use_party_name_as_company_name",
+  "use_multicollo"
  ],
  "fields": [
   {
@@ -35,12 +36,19 @@
    "fieldname": "use_party_name_as_company_name",
    "fieldtype": "Check",
    "label": "Use Party Name as Company Name"
+  },
+  {
+   "default": "0",
+   "description": "Book shipments with several parcels as one shipment.",
+   "fieldname": "use_multicollo",
+   "fieldtype": "Check",
+   "label": "Use Multicollo"
   }
  ],
- "index_web_pages_for_search": 1,
  "issingle": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-11-19 20:15:40.672977",
+ "modified": "2026-12-05 11:27:17.032011",
  "modified_by": "Administrator",
  "module": "ERPNext Shipping",
  "name": "SendCloud",
