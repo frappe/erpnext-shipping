@@ -5,18 +5,7 @@ frappe.ui.form.on("Shipment", {
 	refresh: function (frm) {
 		if (frm.doc.docstatus === 1 && !frm.doc.shipment_id) {
 			frm.add_custom_button(__("Fetch Shipping Rates"), function () {
-				if (frm.doc.shipment_parcel.length > 1) {
-					frappe.confirm(
-						__(
-							"If your shipment contains packages with varying weights, the estimated shipping rates may differ from the final price charged by your carrier. Do you wish to proceed?",
-						),
-						function () {
-							frm.events.fetch_shipping_rates(frm);
-						},
-					);
-				} else {
-					frm.events.fetch_shipping_rates(frm);
-				}
+				return frm.events.fetch_shipping_rates(frm);
 			});
 		}
 		if (frm.doc.shipment_id) {
@@ -182,6 +171,24 @@ function show_service_selector(frm, available_services) {
 		}),
 	);
 	dialog.$body.find('[data-toggle="tooltip"]').tooltip({ trigger: "hover", container: "body" });
+
+	const has_estimated_prices = available_services.some(
+		(service) => service.service_provider === "SendCloud" && !service.multicollo,
+	);
+	if (available_services.some((service) => service.multicollo)) {
+		dialog.set_alert(
+			__(
+				"Multicollo is enabled in the SendCloud settings. Only SendCloud services that can ship all parcels as one shipment are shown.",
+			),
+		);
+	} else if (frm.doc.shipment_parcel.length > 1 && has_estimated_prices) {
+		// SendCloud quotes the largest parcel, multiplied by the number of parcels
+		dialog.set_alert(
+			__(
+				"SendCloud: Each parcel is shipped separately, prices are estimated from the largest parcel. For one shipment with exact prices, enable Multicollo in the SendCloud settings.",
+			),
+		);
+	}
 
 	dialog.$body.on("click", ".btn", function () {
 		let service_type = $(this).attr("data-type");

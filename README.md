@@ -49,6 +49,20 @@ If you don't change this setting, each provider keeps its previous behavior:
 
 Existing sites get the same defaults on update, so labels don't change unless you change the setting.
 
+### Multiple Parcels (SendCloud)
+
+By default, each parcel of a **Shipment** is booked as a separate SendCloud shipment. The rates are estimated from the largest parcel, multiplied by the number of parcels.
+
+Check _Use Multicollo_ in the **SendCloud** settings to book all parcels as one shipment (multicollo) instead:
+
+- For a **Shipment** with several parcels, only the services that SendCloud can book as one shipment for these parcels are shown. This depends on the carrier and your contract, e.g. UPS supports multicollo only with a direct UPS contract.
+- The rates are exact, because SendCloud quotes each parcel.
+- Each parcel still gets its own label and tracking number.
+- One shipment can have up to 15 parcels.
+- Cancelling one label in SendCloud cancels the whole shipment.
+
+Shipments with a single parcel are not affected.
+
 ### Fetch Shipping Rates
 ![core2](https://user-images.githubusercontent.com/17470909/89377460-70d4a500-d724-11ea-8550-a2813b936651.gif)
 
