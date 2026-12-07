@@ -9,6 +9,7 @@ from frappe.tests.utils import FrappeTestCase
 
 from erpnext_shipping.erpnext_shipping.doctype.sendcloud.sendcloud import SendCloudUtils
 from erpnext_shipping.erpnext_shipping.shipping import create_shipment, fetch_shipping_rates
+from erpnext_shipping.erpnext_shipping.utils import update_tracking_info_daily
 
 REQUESTS_POST = "erpnext_shipping.erpnext_shipping.doctype.sendcloud.sendcloud.requests.post"
 
@@ -175,3 +176,33 @@ class TestSendCloud(FrappeTestCase):
 
 		payload = post.call_args.kwargs["json"]
 		return payload["to_address"]["company_name"]
+
+	def test_daily_tracking_update_writes_to_delivery_notes(self):
+		delivery_note = frappe.generate_hash(length=10)
+		frappe.get_doc({"doctype": "Delivery Note", "name": delivery_note, "docstatus": 1}).db_insert()
+		shipment = frappe.get_doc(
+			{
+				"doctype": "Shipment",
+				"name": frappe.generate_hash(length=10),
+				"service_provider": "SendCloud",
+				"shipment_id": "123",
+				"status": "Booked",
+				"tracking_status": "In Progress",
+				"docstatus": 1,
+				"shipment_delivery_note": [{"delivery_note": delivery_note}],
+			}
+		)
+		shipment.db_insert()
+		for row in shipment.shipment_delivery_note:
+			row.db_insert()
+
+		tracking_data = {
+			"awb_number": "1Z123",
+			"tracking_status": "In Progress",
+			"tracking_status_info": "In transit",
+			"tracking_url": "https://tracking.example.com/1Z123",
+		}
+		with patch.object(SendCloudUtils, "get_tracking_data", return_value=tracking_data):
+			update_tracking_info_daily()
+
+		self.assertEqual(frappe.db.get_value("Delivery Note", delivery_note, "tracking_number"), "1Z123")
