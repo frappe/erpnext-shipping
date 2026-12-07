@@ -131,6 +131,7 @@ def update_tracking_info_daily():
 	for shipment in shipments:
 		shipment_doc = frappe.get_doc("Shipment", shipment.name)
 		delivery_notes = [row.delivery_note for row in shipment_doc.shipment_delivery_note]
+		frappe.db.savepoint("update_tracking")
 		try:
 			update_tracking(
 				shipment.name,
@@ -139,4 +140,9 @@ def update_tracking_info_daily():
 				delivery_notes,
 			)
 		except Exception:
-			frappe.log_error(title=f"Tracking update failed for Shipment {shipment.name}")
+			frappe.db.rollback(save_point="update_tracking")
+			frappe.log_error(
+				title=f"Tracking update failed for Shipment {shipment.name}",
+				reference_doctype="Shipment",
+				reference_name=shipment.name,
+			)
