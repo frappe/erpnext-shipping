@@ -130,14 +130,13 @@ def update_tracking_info_daily():
 	)
 	for shipment in shipments:
 		shipment_doc = frappe.get_doc("Shipment", shipment.name)
-		tracking_info = update_tracking(
-			shipment.name,
-			shipment_doc.service_provider,
-			shipment_doc.shipment_id,
-			shipment_doc.shipment_delivery_note,
-		)
-
-		if tracking_info:
-			fields = ["awb_number", "tracking_status", "tracking_status_info", "tracking_url"]
-			for field in fields:
-				shipment_doc.db_set(field, tracking_info.get(field))
+		delivery_notes = [row.delivery_note for row in shipment_doc.shipment_delivery_note]
+		try:
+			update_tracking(
+				shipment.name,
+				shipment_doc.service_provider,
+				shipment_doc.shipment_id,
+				delivery_notes,
+			)
+		except Exception:
+			frappe.log_error(title=f"Tracking update failed for Shipment {shipment.name}")
