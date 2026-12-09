@@ -117,13 +117,22 @@ def update_tracking_info_daily():
 
 	Also Updates the related Delivery Notes.
 	"""
+	from erpnext_shipping.erpnext_shipping.doctype.letmeship.letmeship import LETMESHIP_PROVIDER
+	from erpnext_shipping.erpnext_shipping.doctype.sendcloud.sendcloud import SENDCLOUD_PROVIDER
 	from erpnext_shipping.erpnext_shipping.shipping import update_tracking
 
+	# The provider name is also the name of its settings DocType
+	enabled_providers = [
+		provider
+		for provider in (LETMESHIP_PROVIDER, SENDCLOUD_PROVIDER)
+		if frappe.db.get_single_value(provider, "enabled")
+	]
 	shipments = frappe.get_all(
 		"Shipment",
 		filters={
 			"docstatus": 1,
 			"status": "Booked",
+			"service_provider": ["in", enabled_providers],
 			"shipment_id": ["!=", ""],
 			"tracking_status": ["!=", "Delivered"],
 		},

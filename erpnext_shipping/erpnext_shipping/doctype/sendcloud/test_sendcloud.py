@@ -221,3 +221,10 @@ class TestSendCloud(FrappeTestCase):
 			update_tracking_info_daily()
 
 		self.assertEqual(frappe.db.get_value("Shipment", shipment, "awb_number"), "OLD")
+
+	def test_daily_tracking_update_skips_disabled_provider(self):
+		shipment, _delivery_note = self.make_booked_shipment(service_provider="LetMeShip")
+
+		update_tracking_info_daily()
+
+		self.assertEqual(frappe.get_all("Error Log", filters={"reference_name": shipment}), [])
