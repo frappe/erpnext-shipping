@@ -117,27 +117,44 @@ def update_tracking_info_daily():
 
 	Also Updates the related Delivery Notes.
 	"""
+	from erpnext_shipping.erpnext_shipping.doctype.letmeship.letmeship import LETMESHIP_PROVIDER
+	from erpnext_shipping.erpnext_shipping.doctype.sendcloud.sendcloud import SENDCLOUD_PROVIDER
 	from erpnext_shipping.erpnext_shipping.shipping import update_tracking
 
+	# The provider name is also the name of its settings DocType
+	enabled_providers = [
+		provider
+		for provider in (LETMESHIP_PROVIDER, SENDCLOUD_PROVIDER)
+		if frappe.db.get_single_value(provider, "enabled")
+	]
 	shipments = frappe.get_all(
 		"Shipment",
 		filters={
 			"docstatus": 1,
 			"status": "Booked",
+			"service_provider": ["in", enabled_providers],
 			"shipment_id": ["!=", ""],
 			"tracking_status": ["!=", "Delivered"],
 		},
 	)
 	for shipment in shipments:
 		shipment_doc = frappe.get_doc("Shipment", shipment.name)
-		tracking_info = update_tracking(
-			shipment.name,
-			shipment_doc.service_provider,
-			shipment_doc.shipment_id,
-			shipment_doc.shipment_delivery_note,
-		)
+		delivery_notes = [row.delivery_note for row in shipment_doc.shipment_delivery_note]
+		frappe.db.savepoint("update_tracking")
+		try:
+			update_tracking(
+				shipment.name,
+				shipment_doc.service_provider,
+				shipment_doc.shipment_id,
+				delivery_notes,
+			)
+		except Exception:
+			frappe.db.rollback(save_point="update_tracking")
+			frappe.log_error(
+				title=f"Tracking update failed for Shipment {shipment.name}",
+				reference_doctype="Shipment",
+				reference_name=shipment.name,
+			)
 
-		if tracking_info:
-			fields = ["awb_number", "tracking_status", "tracking_status_info", "tracking_url"]
-			for field in fields:
-				shipment_doc.db_set(field, tracking_info.get(field))
+		# Release the row locks before the request for the next shipment.
+		frappe.db.commit()  # nosemgrep
