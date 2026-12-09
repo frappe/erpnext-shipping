@@ -381,6 +381,11 @@ class SendCloudUtils:
 			if status_message:
 				tracking_status.append(status_message)
 
+		has_tracking_data = awb_number or tracking_status or tracking_urls
+		if not has_tracking_data:
+			# Every request failed. Keep the values that the Shipment has.
+			return None
+
 		return {
 			"awb_number": ", ".join(awb_number),
 			"tracking_status": ", ".join(tracking_status),

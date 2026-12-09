@@ -12,6 +12,13 @@ from erpnext_shipping.erpnext_shipping.shipping import create_shipment, fetch_sh
 from erpnext_shipping.erpnext_shipping.utils import update_tracking_info_daily
 
 REQUESTS_POST = "erpnext_shipping.erpnext_shipping.doctype.sendcloud.sendcloud.requests.post"
+REQUESTS_GET = "erpnext_shipping.erpnext_shipping.doctype.sendcloud.sendcloud.requests.get"
+TRACKING_DATA = {
+	"awb_number": "1Z123",
+	"tracking_status": "In Progress",
+	"tracking_status_info": "In transit",
+	"tracking_url": "https://tracking.example.com/1Z123",
+}
 
 
 def shipping_option(code, carrier, name, quotes, quote_error=None):
@@ -177,16 +184,17 @@ class TestSendCloud(FrappeTestCase):
 		payload = post.call_args.kwargs["json"]
 		return payload["to_address"]["company_name"]
 
-	def test_daily_tracking_update_writes_to_delivery_notes(self):
+	def make_booked_shipment(self, shipment_id="123", service_provider="SendCloud"):
 		delivery_note = frappe.generate_hash(length=10)
 		frappe.get_doc({"doctype": "Delivery Note", "name": delivery_note, "docstatus": 1}).db_insert()
 		shipment = frappe.get_doc(
 			{
 				"doctype": "Shipment",
 				"name": frappe.generate_hash(length=10),
-				"service_provider": "SendCloud",
-				"shipment_id": "123",
+				"service_provider": service_provider,
+				"shipment_id": shipment_id,
 				"status": "Booked",
+				"awb_number": "OLD",
 				"tracking_status": "In Progress",
 				"docstatus": 1,
 				"shipment_delivery_note": [{"delivery_note": delivery_note}],
@@ -196,13 +204,20 @@ class TestSendCloud(FrappeTestCase):
 		for row in shipment.shipment_delivery_note:
 			row.db_insert()
 
-		tracking_data = {
-			"awb_number": "1Z123",
-			"tracking_status": "In Progress",
-			"tracking_status_info": "In transit",
-			"tracking_url": "https://tracking.example.com/1Z123",
-		}
-		with patch.object(SendCloudUtils, "get_tracking_data", return_value=tracking_data):
+		return shipment.name, delivery_note
+
+	def test_daily_tracking_update_writes_to_delivery_notes(self):
+		_shipment, delivery_note = self.make_booked_shipment()
+
+		with patch.object(SendCloudUtils, "get_tracking_data", return_value=TRACKING_DATA):
 			update_tracking_info_daily()
 
 		self.assertEqual(frappe.db.get_value("Delivery Note", delivery_note, "tracking_number"), "1Z123")
+
+	def test_failed_tracking_request_keeps_tracking_data(self):
+		shipment, _delivery_note = self.make_booked_shipment()
+
+		with patch(REQUESTS_GET, side_effect=ConnectionError):
+			update_tracking_info_daily()
+
+		self.assertEqual(frappe.db.get_value("Shipment", shipment, "awb_number"), "OLD")
