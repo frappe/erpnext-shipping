@@ -233,3 +233,19 @@ class TestSendCloud(FrappeTestCase):
 		self.run_daily_tracking_update()
 
 		self.assertEqual(frappe.get_all("Error Log", filters={"reference_name": shipment}), [])
+
+	def test_daily_tracking_update_continues_after_failed_shipment(self):
+		failed_shipment, failed_delivery_note = self.make_booked_shipment(shipment_id="bad")
+		_shipment, delivery_note = self.make_booked_shipment(shipment_id="good")
+
+		def get_tracking_data(self, shipment_id):
+			if shipment_id == "bad":
+				raise ValueError("unexpected provider response")
+			return TRACKING_DATA
+
+		with patch.object(SendCloudUtils, "get_tracking_data", get_tracking_data):
+			self.run_daily_tracking_update()
+
+		self.assertEqual(frappe.db.get_value("Delivery Note", delivery_note, "tracking_number"), "1Z123")
+		self.assertIsNone(frappe.db.get_value("Delivery Note", failed_delivery_note, "tracking_number"))
+		self.assertEqual(len(frappe.get_all("Error Log", filters={"reference_name": failed_shipment})), 1)
