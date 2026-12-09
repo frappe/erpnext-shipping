@@ -206,11 +206,16 @@ class TestSendCloud(FrappeTestCase):
 
 		return shipment.name, delivery_note
 
+	def run_daily_tracking_update(self):
+		# The job commits after each shipment. Keep the test data in the test transaction.
+		with patch.object(frappe.db, "commit"):
+			update_tracking_info_daily()
+
 	def test_daily_tracking_update_writes_to_delivery_notes(self):
 		_shipment, delivery_note = self.make_booked_shipment()
 
 		with patch.object(SendCloudUtils, "get_tracking_data", return_value=TRACKING_DATA):
-			update_tracking_info_daily()
+			self.run_daily_tracking_update()
 
 		self.assertEqual(frappe.db.get_value("Delivery Note", delivery_note, "tracking_number"), "1Z123")
 
@@ -218,13 +223,13 @@ class TestSendCloud(FrappeTestCase):
 		shipment, _delivery_note = self.make_booked_shipment()
 
 		with patch(REQUESTS_GET, side_effect=ConnectionError):
-			update_tracking_info_daily()
+			self.run_daily_tracking_update()
 
 		self.assertEqual(frappe.db.get_value("Shipment", shipment, "awb_number"), "OLD")
 
 	def test_daily_tracking_update_skips_disabled_provider(self):
 		shipment, _delivery_note = self.make_booked_shipment(service_provider="LetMeShip")
 
-		update_tracking_info_daily()
+		self.run_daily_tracking_update()
 
 		self.assertEqual(frappe.get_all("Error Log", filters={"reference_name": shipment}), [])

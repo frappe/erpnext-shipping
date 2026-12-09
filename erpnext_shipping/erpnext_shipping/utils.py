@@ -155,3 +155,6 @@ def update_tracking_info_daily():
 				reference_doctype="Shipment",
 				reference_name=shipment.name,
 			)
+
+		# Release the row locks before the request for the next shipment.
+		frappe.db.commit()  # nosemgrep
