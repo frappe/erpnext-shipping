@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ERPNext Shipping VERSION\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
-"POT-Creation-Date: 2026-11-26 15:01+0053\n"
+"POT-Creation-Date: 2026-12-10 13:08+0053\n"
 "PO-Revision-Date: 2026-11-26 15:01+0053\n"
 "Last-Translator: developers@frappe.io\n"
 "Language-Team: developers@frappe.io\n"
@@ -263,7 +263,6 @@ msgstr ""
 
 #. Description of the 'Use Party Name as Company Name' (Check) field in DocType
 #. 'LetMeShip'
-#. Description of the 'Use Party Name as Company Name' (Check) field in DocType
 #. 'SendCloud'
 #: erpnext_shipping/erpnext_shipping/doctype/letmeship/letmeship.json:41
 #: erpnext_shipping/erpnext_shipping/doctype/sendcloud/sendcloud.json:34
@@ -295,7 +294,7 @@ msgstr ""
 msgid "SendCloud Settings"
 msgstr ""
 
-#: erpnext_shipping/erpnext_shipping/doctype/sendcloud/sendcloud.py:462
+#: erpnext_shipping/erpnext_shipping/doctype/sendcloud/sendcloud.py:467
 msgid "SendCloud ignores incomplete parcel dimensions; provide length, width, and height or leave all empty."
 msgstr ""
 
@@ -372,7 +371,6 @@ msgstr ""
 
 #. Label of the use_party_name_as_company_name (Check) field in DocType
 #. 'LetMeShip'
-#. Label of the use_party_name_as_company_name (Check) field in DocType
 #. 'SendCloud'
 #: erpnext_shipping/erpnext_shipping/doctype/letmeship/letmeship.json:44
 #: erpnext_shipping/erpnext_shipping/doctype/sendcloud/sendcloud.json:37
@@ -383,3 +381,4 @@ msgstr ""
 #: erpnext_shipping/erpnext_shipping/doctype/letmeship/letmeship.json:37
 msgid "Use Test Environment"
 msgstr ""
+

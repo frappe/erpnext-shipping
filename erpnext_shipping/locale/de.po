@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ERPNext Shipping VERSION\n"
 "Report-Msgid-Bugs-To: developers@frappe.io\n"
-"POT-Creation-Date: 2026-11-26 15:01+0053\n"
+"POT-Creation-Date: 2026-12-10 13:08+0053\n"
 "PO-Revision-Date: 2026-11-26 15:01+0053\n"
 "Last-Translator: developers@frappe.io\n"
 "Language: de\n"
@@ -33,7 +33,8 @@ msgstr "API-Passwort"
 msgid ""
 "An Error occurred while fetching LetMeShip {0}:\n"
 "{1}"
-msgstr "Beim Abrufen von LetMeShip {0} ist ein Fehler aufgetreten:\n"
+msgstr ""
+"Beim Abrufen von LetMeShip {0} ist ein Fehler aufgetreten:\n"
 "{1}"
 
 #: erpnext_shipping/erpnext_shipping/utils.py:111
@@ -297,7 +298,7 @@ msgstr "SendCloud"
 msgid "SendCloud Settings"
 msgstr "SendCloud-Einstellungen"
 
-#: erpnext_shipping/erpnext_shipping/doctype/sendcloud/sendcloud.py:462
+#: erpnext_shipping/erpnext_shipping/doctype/sendcloud/sendcloud.py:467
 msgid "SendCloud ignores incomplete parcel dimensions; provide length, width, and height or leave all empty."
 msgstr "SendCloud ignoriert unvollständige Paketmaße; geben Sie Länge, Breite und Höhe an oder lassen Sie alle leer."
 
