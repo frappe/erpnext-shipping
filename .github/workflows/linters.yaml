@@ -33,6 +33,14 @@ jobs:
           echo 'chore: test commitlint' > .git/COMMIT_EDITMSG
           pre-commit run commitlint --hook-stage commit-msg --commit-msg-filename .git/COMMIT_EDITMSG
 
+          # Git can pass a different file for a merge. Keep the default message valid.
+          echo 'invalid message' > .git/TEST_MERGE_MSG
+          if pre-commit run commitlint --hook-stage commit-msg --commit-msg-filename .git/TEST_MERGE_MSG > .git/commitlint-test.log; then
+            echo 'Expected commitlint to reject the malformed merge message'
+            exit 1
+          fi
+          grep -q 'type-empty' .git/commitlint-test.log
+
       - name: Download Semgrep rules
         run: git clone --depth 1 https://github.com/frappe/semgrep-rules.git frappe-semgrep-rules
 
