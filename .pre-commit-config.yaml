@@ -1,4 +1,5 @@
-exclude: "node_modules|.git"
+# Keep Git message paths such as .git/MERGE_MSG available to commitlint.
+exclude: 'node_modules|\.git(?!/)'
 default_stages: [pre-commit]
 default_install_hook_types: [pre-commit, commit-msg]
 fail_fast: false
@@ -59,11 +60,9 @@ repos:
       - id: commitlint
         name: commitlint
         language: node
-        language_version: "24"
+        language_version: "24.24.0"
         entry: commitlint --edit
         stages: [commit-msg]
-        always_run: true
-        pass_filenames: false
         additional_dependencies:
           - "@commitlint/cli@21.3.0"
           - "@commitlint/config-conventional@21.3.0"
