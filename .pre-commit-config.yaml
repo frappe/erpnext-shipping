@@ -54,12 +54,19 @@ repos:
               .*node_modules.*
           )$
 
-  - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
-    rev: v9.26.0
+  - repo: local
     hooks:
       - id: commitlint
+        name: commitlint
+        language: node
+        language_version: "24"
+        entry: commitlint --edit
         stages: [commit-msg]
-        additional_dependencies: ["@commitlint/config-conventional"]
+        always_run: true
+        pass_filenames: false
+        additional_dependencies:
+          - "@commitlint/cli@21.3.0"
+          - "@commitlint/config-conventional@21.3.0"
 
 ci:
   autoupdate_schedule: weekly
